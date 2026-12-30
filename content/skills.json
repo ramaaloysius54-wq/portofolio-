@@ -1,0 +1,79 @@
+[
+  {
+    "area": "CI/CD & rollout",
+    "tools": [
+      "GitHub Actions",
+      "Jenkins",
+      "Docker",
+      "Kubernetes"
+    ],
+    "operation": "Jalankan build dan tes otomatis. Verifikasi digest image sebelum deploy ke VPS, lalu picu rollout atau restart workload bila konfigurasi berubah.",
+    "check": "Tunggu rollout status. Uji endpoint dan cocokkan image yang berjalan dengan rilis."
+  },
+  {
+    "area": "Cluster & container",
+    "tools": [
+      "Kubernetes (K8s)",
+      "Docker",
+      "Docker Compose",
+      "Portainer"
+    ],
+    "operation": "Siapkan node dan buat cluster Kubernetes. Kelola container, volume, dan stack Compose melalui terminal atau Portainer.",
+    "check": "Cek Ready tiap node, event pod, serta persistensi volume setelah penjadwalan ulang."
+  },
+  {
+    "area": "Cloud via terminal",
+    "tools": [
+      "AWS EC2",
+      "AWS EKS",
+      "AWS CLI",
+      "eksctl",
+      "Bash"
+    ],
+    "operation": "Deploy aplikasi ke EC2 dan buat atau kelola cluster EKS dari CLI dengan konfigurasi yang bisa ditinjau di Git.",
+    "check": "Konfirmasi akun, region, konteks kubectl, dan jumlah node yang bergabung."
+  },
+  {
+    "area": "Observabilitas VPS",
+    "tools": [
+      "Prometheus",
+      "Grafana",
+      "Node Exporter"
+    ],
+    "operation": "Pantau RAM, CPU, kapasitas SSD, latensi I/O disk, dan uptime. Pisahkan alert saturasi dari alert saat target tidak terjangkau.",
+    "check": "Uji kueri pada rentang waktu yang sama dan pastikan notifikasi pulih ikut diterima."
+  },
+  {
+    "area": "GitOps",
+    "tools": [
+      "ArgoCD",
+      "Git",
+      "Kustomize",
+      "Helm"
+    ],
+    "operation": "Pisahkan repo aplikasi dan manifest. Promosikan revisi lewat Git, sinkronkan lintas namespace atau cluster, lalu aktifkan deteksi drift dan self-heal.",
+    "check": "Audit commit dan diff. Untuk rollback, revert revisi lalu periksa Synced dan Healthy."
+  },
+  {
+    "area": "Otomasi & pemulihan",
+    "tools": [
+      "Bash",
+      "Linux",
+      "kubectl"
+    ],
+    "operation": "Tulis skrip provisioning, backup, restore, health check, dan pembungkus perintah deployment yang berhenti saat prasyarat gagal.",
+    "check": "Jalankan ulang di staging dan uji pemulihan dari salinan data terisolasi."
+  },
+  {
+    "area": "Aplikasi & data",
+    "tools": [
+      "Python",
+      "PHP (mysqli)",
+      "MySQL",
+      "PostgreSQL",
+      "Supabase"
+    ],
+    "operation": "Pisahkan validasi API, akses data, dan migrasi. Gunakan mysqli untuk MySQL dan klien PostgreSQL untuk basis data Supabase.",
+    "check": "Uji input salah, transaksi gagal, serta kecocokan skema sebelum dan sesudah migrasi."
+  }
+]

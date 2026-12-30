@@ -1,0 +1,22 @@
+[
+  {
+    "company": "CV Kunikita Persada",
+    "period": "[BULAN/TAHUN - BULAN/TAHUN]",
+    "role": "Pengembangan & dukungan sistem HR/rekrutmen",
+    "scope": "Menyusun alur data pelamar dari formulir ke panel HR, mengintegrasikan database, dan mengoordinasikan pengiriman perubahan pada recruitment-hr-kunikita / hris.",
+    "tools": "Next.js, TypeScript, Supabase (PostgreSQL), Git, Vercel",
+    "tradeoff": "WhatsApp memudahkan komunikasi, tetapi HR membutuhkan riwayat lamaran. Pencatatan harus bisa diperiksa saat pengalihan ke WhatsApp gagal.",
+    "result": "Tim HR dapat meninjau data pelamar dan memperbarui status seleksi dari panel rekrutmen.",
+    "media": "hr"
+  },
+  {
+    "company": "CV Megah Glory",
+    "period": "[BULAN/TAHUN - BULAN/TAHUN]",
+    "role": "[ISI PERAN SPESIFIK]",
+    "scope": "[ISI RUANG LINGKUP]",
+    "tools": "[ISI STACK/ALAT]",
+    "tradeoff": null,
+    "result": "[ISI HASIL KERJA]",
+    "media": "megah"
+  }
+]

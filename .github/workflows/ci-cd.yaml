@@ -1,0 +1,292 @@
+name: Rama Portfolio CI-CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rama-portfolio-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Rust tests, UI and Kubernetes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install native build tools and Rust
+        run: |
+          set -euo pipefail
+          if ! command -v cc >/dev/null || ! command -v ar >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y build-essential
+          fi
+          cc --version
+          rustup toolchain install 1.92.0 --profile minimal --component rustfmt,clippy
+          rustup override set 1.92.0
+          kubectl version --client
+
+      - name: Rust unit tests
+        run: cargo test --locked --lib --bins
+
+      - name: API, form, SQLite and CLI integration tests
+        run: cargo test --locked --test routes
+
+      - name: Rust documentation tests
+        run: cargo test --locked --doc
+
+      - name: Check formatting, Clippy, UI, Bash and manifests
+        run: bash scripts/check.sh --static
+
+      - name: Simulate the deployment and failure cases
+        if: hashFiles('tests/deploy.py') != ''
+        run: |
+          set -euo pipefail
+          cargo build --locked
+          if ! /usr/bin/python3 -c 'import yaml' 2>/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y python3-yaml
+          fi
+          /usr/bin/python3 tests/deploy.py
+
+      - name: Validate delivery mode
+        env:
+          DEPLOY_MODE: ${{ vars.DEPLOY_MODE || 'vps' }}
+        run: |
+          case "$DEPLOY_MODE" in
+            vps|gitops) echo "Mode $DEPLOY_MODE" ;;
+            *) echo "::error::DEPLOY_MODE harus vps atau gitops."; exit 1 ;;
+          esac
+
+  publish:
+    name: Test container and publish GHCR image
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-test runtime image
+        run: |
+          set -euo pipefail
+          tag="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/rama-portfolio:$GITHUB_SHA"
+          docker build --pull --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" --tag "$tag" .
+          docker run -d --name portfolio-check --cap-drop ALL --read-only \
+            --mount type=volume,destination=/data --tmpfs /tmp \
+            -p 127.0.0.1:18080:8080 "$tag"
+          trap 'docker rm -fv portfolio-check >/dev/null' EXIT
+          bash scripts/health-check.sh http://127.0.0.1:18080
+          curl -fsS http://127.0.0.1:18080/ -o "$RUNNER_TEMP/home.html"
+          grep -Fq 'portofoliorama.my.id' "$RUNNER_TEMP/home.html"
+
+      - name: Push and verify the immutable image
+        id: push
+        env:
+          REGISTRY_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/rama-portfolio"
+          tag="$repo:$GITHUB_SHA"
+          printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null' EXIT
+          docker push "$tag"
+          refs=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$tag")
+          ref=$(awk -v prefix="$repo@" 'index($0, prefix)==1 {print;exit}' <<< "$refs")
+          [[ "$ref" == "$repo@"* && "$ref" =~ @sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "$ref" >/dev/null
+          echo "image=$ref" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Apply to Kubernetes on VPS
+    needs: publish
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && (vars.DEPLOY_MODE == '' || vars.DEPLOY_MODE == 'vps')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+    env:
+      IMAGE: ${{ needs.publish.outputs.image }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Prepare SSH client and render production manifest
+        env:
+          GHCR_PRIVATE: ${{ vars.GHCR_PRIVATE || 'false' }}
+        run: |
+          set -euo pipefail
+          if ! command -v sshpass >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y sshpass
+          fi
+          [[ "$IMAGE" == "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/rama-portfolio@"* && "$IMAGE" =~ @sha256:[0-9a-f]{64}$ ]]
+          case "$GHCR_PRIVATE" in
+            true)
+              kubectl patch --local -f k8s/base/deployment.yaml --type=strategic \
+                -p '{"spec":{"template":{"spec":{"imagePullSecrets":[{"name":"ghcr-pull"}]}}}}' \
+                -o yaml > "$RUNNER_TEMP/deployment.yaml"
+              mv "$RUNNER_TEMP/deployment.yaml" k8s/base/deployment.yaml
+              ;;
+            false) ;;
+            *) echo "::error::GHCR_PRIVATE harus true atau false."; exit 1 ;;
+          esac
+          bash scripts/render-k8s.sh "$IMAGE" > "$RUNNER_TEMP/portfolio.yaml"
+
+      - name: Refuse superseded commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$latest" == "$GITHUB_SHA" ]] || { echo "::error::main sudah berubah. Jalankan rilis terbaru."; exit 1; }
+
+      - name: Remember the public SSH host key for subsequent deployments
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ~/.ssh/rama_portfolio_known_hosts
+          key: rama-vps-host-key-v1
+
+      - name: SSH, apply, await rollout and check readiness
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          KUBE_CONTEXT: ${{ vars.VPS_KUBE_CONTEXT }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${VPS_HOST:?VPS_HOST belum diisi}" "${VPS_USERNAME:?VPS_USERNAME belum diisi}"
+          : "${SSHPASS:?VPS_PASSWORD belum diisi}"
+          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9:][a-zA-Z0-9.:-]*$ ]]
+          [[ "$VPS_USERNAME" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]]
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$HOME/.ssh"
+          hosts="$HOME/.ssh/rama_portfolio_known_hosts"
+          policy=yes
+          if [[ ! -s "$hosts" ]]; then
+            echo "::warning::Belum ada cache identitas SSH. Kunci pertama diterima otomatis."
+            policy=accept-new
+          else
+            ssh-keygen -F rama-vps -f "$hosts" >/dev/null
+          fi
+          {
+            printf 'image=%q\n' "$IMAGE"
+            printf 'expected_context=%q\n' "$KUBE_CONTEXT"
+            printf 'manifest=%q\n' "$(base64 -w0 "$RUNNER_TEMP/portfolio.yaml")"
+            printf 'health=%q\n' "$(base64 -w0 scripts/health-check.sh)"
+            cat <<'VPS_SCRIPT'
+          set -euo pipefail
+          umask 077
+          tmp=$(mktemp -d)
+          forward_pid=''
+          cleanup() {
+            if [[ -n "$forward_pid" ]]; then kill "$forward_pid" 2>/dev/null || true; fi
+            rm -rf "$tmp"
+          }
+          trap cleanup EXIT
+          printf '%s' "$manifest" | base64 -d > "$tmp/portfolio.yaml"
+          printf '%s' "$health" | base64 -d > "$tmp/health-check.sh"
+          unset manifest health
+          grep -Fq "image: $image" "$tmp/portfolio.yaml"
+          if command -v kubectl >/dev/null; then k=(kubectl)
+          elif command -v k3s >/dev/null; then k=(k3s kubectl)
+          else echo 'kubectl atau k3s diperlukan di VPS.' >&2; exit 1; fi
+          command -v curl >/dev/null
+          ns=rama-portfolio
+          ctx=$("${k[@]}" config current-context)
+          if [[ -z "$ctx" || ( -n "$expected_context" && "$expected_context" != "$ctx" ) ]]; then
+            echo 'Konteks Kubernetes tidak cocok.' >&2
+            exit 1
+          fi
+          k+=(--context "$ctx")
+          namespace=$("${k[@]}" get namespace "$ns" --ignore-not-found -o name)
+          if [[ -z "$namespace" ]]; then "${k[@]}" create namespace "$ns"; fi
+          k+=(-n "$ns")
+          app=deployment/rama-portfolio
+          owner=$("${k[@]}" get "$app" --ignore-not-found -o go-template='{{with .metadata.labels}}{{if or (index . "argocd.argoproj.io/instance") (eq (index . "app.kubernetes.io/instance") "rama-portfolio")}}managed{{end}}{{end}}{{with .metadata.annotations}}{{if index . "argocd.argoproj.io/tracking-id"}}managed{{end}}{{end}}')
+          if [[ -n "$owner" ]]; then
+            echo 'Deployment memiliki penanda ArgoCD. Periksa pengelola dan gunakan DEPLOY_MODE=gitops.' >&2
+            exit 1
+          fi
+          if grep -Fq 'name: ghcr-pull' "$tmp/portfolio.yaml"; then
+            "${k[@]}" get secret ghcr-pull -o name >/dev/null
+          fi
+          apply=(apply --server-side --field-manager=rama-portfolio-ci -f "$tmp/portfolio.yaml")
+          "${k[@]}" "${apply[@]}" --dry-run=server
+          "${k[@]}" "${apply[@]}"
+          if ! "${k[@]}" rollout status "$app" --timeout=300s; then
+            "${k[@]}" get pods -l app.kubernetes.io/name=rama-portfolio -o wide || true
+            "${k[@]}" get pvc portfolio-inbox || true
+            exit 1
+          fi
+          actual=$("${k[@]}" get "$app" -o jsonpath='{.spec.template.spec.containers[?(@.name=="portfolio")].image}')
+          [[ "$actual" == "$image" ]] || { echo 'Digest deployment berbeda.' >&2; exit 1; }
+          "${k[@]}" port-forward --address 127.0.0.1 service/rama-portfolio :80 > "$tmp/port.log" 2>&1 &
+          forward_pid=$!
+          for attempt in {1..50}; do
+            port=$(sed -nE 's/^Forwarding from 127\.0\.0\.1:([0-9]+) .*/\1/p' "$tmp/port.log" | head -1)
+            [[ -n "$port" ]] && break
+            kill -0 "$forward_pid" 2>/dev/null || break
+            sleep 0.5
+          done
+          if [[ -z "$port" ]]; then cat "$tmp/port.log" >&2; exit 1; fi
+          NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 bash "$tmp/health-check.sh" "http://127.0.0.1:$port"
+          echo 'Rollout dan pemeriksaan aplikasi di VPS berhasil.'
+          VPS_SCRIPT
+          } > "$work/release.sh"
+          bash -n "$work/release.sh"
+          sshpass -e ssh -T -p 22 -l "$VPS_USERNAME" \
+            -o HostKeyAlias=rama-vps -o "StrictHostKeyChecking=$policy" -o CheckHostIP=no \
+            -o "UserKnownHostsFile=$hosts" -o GlobalKnownHostsFile=/dev/null \
+            -o UpdateHostKeys=no -o PreferredAuthentications=password \
+            -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 \
+            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
+            "$VPS_HOST" 'bash -se' < "$work/release.sh"
+
+      - name: Verify public TLS and domain
+        if: vars.CHECK_PUBLIC_HTTPS == 'true'
+        run: bash scripts/health-check.sh https://portofoliorama.my.id
+
+  promote:
+    name: Update ArgoCD source
+    needs: publish
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && vars.DEPLOY_MODE == 'gitops'
+    runs-on: ubuntu-24.04
+    environment: production
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+      - name: Commit immutable manifest to gitops
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+        run: bash scripts/promote.sh "$IMAGE"

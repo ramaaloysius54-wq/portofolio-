@@ -1,0 +1,45 @@
+{% import "ui.html" as ui %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Rama — DevOps Engineer, Cloud/Kubernetes Specialist &amp; Full-Stack Developer{% endblock %}</title>
+  <meta name="description" content="{% block description %}Portofolio teknis Rama. Catatan deployment, otomasi CI/CD, GitOps, infrastruktur cloud dan on-prem, serta aplikasi Python dan PHP.{% endblock %}">
+  {% if current != "missing" %}<link rel="canonical" href="https://{{ site.links.domain }}/{% if current == 'project' %}projects/{{ project.slug }}{% endif %}">{% endif %}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/ibm-plex-mono.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/site.css">
+  <script src="/site.js" defer></script>
+</head>
+<body id="atas">
+{% include "icons.html" %}
+<a class="skip" href="#utama">Lewati navigasi</a>
+<header class="mast">
+  <div class="wrap mast-inner">
+    <a class="brand" href="/" aria-label="Beranda Rama"><img width="42" height="34" src="/favicon.svg" alt=""><span>{{ site.links.domain }}</span></a>
+    <nav class="main-nav" id="menu" aria-label="Navigasi utama">
+      <a href="/#atas"{% if current == "home" %} aria-current="location"{% endif %}>Beranda</a>
+      <a href="/#proyek"{% if current == "project" %} aria-current="location"{% endif %}>Proyek</a>
+      <a href="/#kapabilitas">Kapabilitas</a>
+      <a href="/#pengalaman">Pengalaman</a>
+    </nav>
+    <a class="contact-link" href="/#kontak">Kontak {{ ui.icon("out",17) }}</a>
+    <button type="button" class="menu-toggle" aria-expanded="false" aria-controls="menu" aria-label="Buka menu">{{ ui.icon("menu",24) }}</button>
+  </div>
+</header>
+<main id="utama">
+{% block main %}{% endblock %}
+</main>
+<footer class="wrap bottom">
+  <a href="/" class="foot-mark"><img width="29" height="24" src="/favicon.svg" alt="">© 2026 Rama</a>
+  <a href="{{ site.links.github }}" target="_blank" rel="noopener noreferrer">{{ ui.icon("github",17) }} Ramaaloysius12 {{ ui.icon("out",14) }}</a>
+  <a class="backtop" href="#atas">Ke atas {{ ui.icon("up",16) }}</a>
+</footer>
+<dialog class="viewer" aria-label="Pratinjau artefak">
+  <div class="viewer-bar"><strong id="caption"></strong><button type="button" aria-label="Tutup pratinjau">{{ ui.icon("close",22) }}</button></div>
+  <div class="viewer-body"></div>
+</dialog>
+</body>
+</html>

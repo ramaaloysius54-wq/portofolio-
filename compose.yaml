@@ -1,0 +1,20 @@
+services:
+  portfolio:
+    build: .
+    image: rama-portfolio:local
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - inbox:/data
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid
+    environment:
+      TRUSTED_PROXY_CIDRS: "${TRUSTED_PROXY_CIDRS:-}"
+volumes:
+  inbox: {}

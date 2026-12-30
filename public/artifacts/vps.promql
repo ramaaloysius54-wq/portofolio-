@@ -1,0 +1,15 @@
+# Contoh kueri terpisah untuk panel Node Exporter.
+# CPU aktif per instance (%)
+100 * (1 - avg by (job, instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])))
+
+# RAM terpakai (%)
+100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)
+
+# Pemakaian partisi root (%)
+100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"})
+
+# Latensi baca (ms per operasi). Filter perangkat sesuai SSD pada host.
+1000 * rate(node_disk_read_time_seconds_total[5m]) / (rate(node_disk_reads_completed_total[5m]) > 0)
+
+# Uptime sistem dalam detik
+time() - node_boot_time_seconds

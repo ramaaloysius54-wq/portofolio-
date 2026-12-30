@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block main %}
+<section class="wrap hero" aria-labelledby="identity">
+  <div class="intro">
+    <div class="kicker"><span class="stripes"></span>Portofolio teknis <span class="slash">/</span> 2026</div>
+    <h1 id="identity">{{ site.links.name }}<span class="period">.</span></h1>
+    <p class="job">{{ site.links.title }}</p>
+    <p class="specialties">{{ site.links.specialties }}</p>
+    <p class="lead">Saya membangun infrastruktur cloud dan on-prem, mengotomasi rilis, dan menelusuri gangguan dari metrik server hingga log aplikasi.</p>
+    <div class="actions">
+      <a class="btn primary" href="#proyek">Lihat proyek {{ ui.icon("down",18) }}</a>
+      <a class="btn github" target="_blank" rel="noopener noreferrer" href="{{ site.links.github }}" aria-label="GitHub Ramaaloysius12">{{ ui.icon("github",20) }} GitHub {{ ui.icon("out",15) }}</a>
+    </div>
+  </div>
+  <div class="drawing">
+    <i></i><i></i><i></i><i></i>
+    {% include "stack.html" %}
+  </div>
+</section>
+
+<section class="live" aria-labelledby="live-title">
+  <div class="wrap sites">
+    <h2 id="live-title">{{ ui.icon("globe",21) }}Tautan live</h2>
+    {% for link in site.links.sites %}
+    <a class="site-link" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">
+      <span>{{ link.domain }} {{ ui.icon("out",16) }}</span>
+      <small>{{ link.context }}</small>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="wrap section projects" id="proyek">
+  <div class="section-header">
+    <h2><span class="index">01 /</span>Proyek<span class="count" aria-live="polite">[{{ ui.number(site.projects|length) }}]</span></h2>
+    <div class="controls" hidden>
+      <div class="filters" role="group" aria-label="Filter status proyek">
+      {% for value in ["Semua", "Production", "Lab", "Internal", "Archived"] %}
+        <button type="button" data-filter="{{ value }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ value }}</button>
+      {% endfor %}
+      </div>
+      <div class="mode" role="group" aria-label="Tampilan proyek">
+        <button type="button" aria-label="Tampilan kisi" title="Kisi" aria-pressed="true" data-view="grid">{{ ui.icon("grid",18) }}</button>
+        <button type="button" aria-label="Tampilan daftar" title="Daftar" aria-pressed="false" data-view="list">{{ ui.icon("list",19) }}</button>
+      </div>
+    </div>
+  </div>
+  <div class="catalog" id="catalog">
+  {% for p in site.projects %}
+    <article class="project" data-status="{{ p.status }}">
+      <div class="project-text">
+        <div class="project-meta">{{ ui.status(p.status) }}<span>/{{ p.slug }}</span></div>
+        <h3><a href="/projects/{{ p.slug }}">{{ p.name }} {{ ui.icon("right",25) }}</a></h3>
+        <p class="category">{{ p.category }}</p>
+      </div>
+      {{ ui.figure(site.media[p.media[0]],true) }}
+      <div class="project-facts">
+        <dl class="facts">
+          <div><dt>Masalah</dt><dd>{{ p.problem }}</dd></div>
+          <div><dt>Implementasi</dt><dd>{{ p.implementation }}</dd></div>
+          <div><dt>Stack</dt><dd class="tools">{{ p.stack|join(" · ") }}</dd></div>
+          <div><dt>Artefak</dt><dd>{{ ui.artifact(p.artifact) }}</dd></div>
+        </dl>
+        {% if p.role_pending %}<p class="notice">{{ p.note }} <br>Uptime dan keamanan belum diverifikasi.</p>{% endif %}
+      </div>
+      <div class="project-links">
+        <a href="/projects/{{ p.slug }}" aria-label="Baca catatan {{ p.name }}">Baca catatan {{ ui.icon("right",17) }}</a>
+        {% if p.external %}{{ ui.out(p.external,p.external|replace("https://","")) }}{% endif %}
+      </div>
+    </article>
+  {% endfor %}
+  </div>
+  <p class="section-hint">Status menunjukkan konteks proyek. Kondisi layanan dapat berubah sejak dokumentasi dibuat.</p>
+</section>
+
+<section class="wrap section" id="kapabilitas">
+  <div class="section-header"><h2><span class="index">02 /</span>Matriks kapabilitas</h2></div>
+  <table class="matrix">
+    <caption class="sr-only">Kemampuan DevOps dan pengembangan aplikasi</caption>
+    <thead><tr><th>Area teknis</th><th>Stack &amp; alat</th><th>Pekerjaan</th><th>Langkah verifikasi</th></tr></thead>
+    <tbody>
+    {% for skill in site.skills %}
+      <tr><th scope="row">{{ skill.area }}</th><td data-title="Stack & alat">{{ skill.tools | join(" · ") }}</td><td data-title="Pekerjaan">{{ skill.operation }}</td><td data-title="Verifikasi">{{ skill.check }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+<section class="wrap section" id="pengalaman">
+  <div class="section-header"><h2><span class="index">03 /</span>Pengalaman kerja</h2></div>
+  <ol class="log">
+    {% for e in site.experience %}
+    <li>
+      <div class="log-id">
+        <span class="log-date">{{ e.period }}</span>
+        <h3>{{ e.company }}</h3><p>{{ e.role }}</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Lingkup</dt><dd>{{ e.scope }}</dd></div>
+        <div><dt>Stack / alat</dt><dd class="tools">{{ e.tools }}</dd></div>
+        {% if e.tradeoff %}<div><dt>Kendala</dt><dd>{{ e.tradeoff }}</dd></div>{% endif %}
+        <div><dt>Hasil</dt><dd>{{ e.result }}</dd></div>
+      </dl>
+      {{ ui.figure(site.media[e.media]) }}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<section class="wrap section contact" id="kontak">
+  <div>
+    <h2><span class="index">04 /</span>Kontak</h2>
+    <p class="lead">Ceritakan layanan yang sedang dibangun, kendala teknisnya, dan hasil yang ingin dicapai.</p>
+    {{ ui.out(site.links.github,"github.com/Ramaaloysius12") }}
+  </div>
+  <form id="inquiry" method="post" action="/api/inquiries">
+    <label>Nama<input name="name" autocomplete="name" required minlength="2" maxlength="80"></label>
+    <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
+    <label class="wide">Pesan<textarea name="message" required rows="5" minlength="20" maxlength="2000" aria-describedby="guidance"></textarea></label>
+    <small class="wide" id="guidance">20–2.000 karakter. Jangan sertakan kata sandi, token, atau akses server. Pesan disimpan untuk keperluan balasan Rama.</small>
+    <div class="submit-line wide">
+      <button class="btn primary" type="submit" disabled>Kirim pesan {{ ui.icon("right",18) }}</button>
+      <output aria-live="polite" id="response"></output>
+    </div>
+    <noscript>Aktifkan JavaScript untuk mengirim formulir atau hubungi Rama melalui GitHub.</noscript>
+  </form>
+</section>
+{% endblock %}

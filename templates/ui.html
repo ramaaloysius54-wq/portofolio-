@@ -1,0 +1,24 @@
+{% macro icon(id, size=18) -%}
+<svg width="{{ size }}" height="{{ size }}" class="icon" aria-hidden="true"><use href="#i-{{ id }}"></use></svg>
+{%- endmacro %}
+{% macro out(url, text) -%}
+<a class="out" target="_blank" rel="noreferrer noopener" href="{{ url }}">{{ text }} {{ icon("out",16) }}</a>
+{%- endmacro %}
+{% macro number(i) -%}{{ '0' if i < 10 else '' }}{{ i }}{%- endmacro %}
+{% macro status(value) -%}<span class="status {{ value }}">{{ value }}</span>{%- endmacro %}
+{% macro figure(item, cover=false) %}
+<figure class="evidence{% if cover %} cover{% endif %}">
+{% if item.src %}
+<a class="zoom" href="{{ item.src }}" data-caption="{{ item.id }} · {{ item.caption }}" aria-label="Perbesar {{ item.caption }}">
+<img width="{{ item.width }}" height="{{ item.height }}" loading="lazy" decoding="async" src="{{ item.src }}" alt="{{ item.alt }}">
+<span class="enlarge">{{ icon("expand",18) }}</span>
+</a>
+{% else %}
+<div class="pending">PENDING_CAPTURE [{{ item.id }}]</div>
+{% endif %}
+<figcaption><span>{{ item.id }}{% if item.src %} / {{ item.type }}{% endif %}</span> {{ item.caption }}</figcaption>
+</figure>
+{% endmacro %}
+{% macro artifact(file) %}
+<a class="artifact" href="/artifacts/{{ file }}" download title="Unduh contoh artefak">{{ icon("download",16) }}{{ file }}</a>
+{% endmacro %}

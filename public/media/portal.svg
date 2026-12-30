@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" fill="none" stroke="#103cca" stroke-width="3.5" stroke-linejoin="round">
+<defs><pattern id="grid" patternUnits="userSpaceOnUse" width="24" height="24"><path d="M24 0H0V24" opacity=".18" stroke-width="1.3"/></pattern></defs>
+<path fill="#f5f8ff" stroke="none" d="M0 0H960V420H0Z"/><path fill="url(#grid)" stroke="none" d="M0 0H960V420H0Z"/>
+<path stroke-width="2" d="M37 51H65M51 37V65M895 51H923M909 37V65M37 369H65M51 355V383M895 369H923M909 355V383"/>
+<g transform="translate(165,170)">
+<circle r="53"/><ellipse rx="23" ry="53"/><path d="M-53 0H53M-43 -31Q0 -13 43 -31M-43 31Q0 13 43 31"/>
+<g fill="#103cca" stroke="none" font-family="monospace" text-anchor="middle">
+<text y="119" font-size="29" font-weight="bold">DNS</text><text y="155" font-size="21">Resolusi domain</text>
+</g><g transform="translate(157,0)"><path d="M-64 0H64M54 -9L64 0L54 9" stroke-width="3"/></g></g>
+<g transform="translate(480,170)">
+<path d="M-43 -13H43V52H-43ZM-27 -13V-31A27 27 0 1 1 27 -31V-13M0 20V35"/><circle cy="12" r="8"/>
+<g fill="#103cca" stroke="none" font-family="monospace" text-anchor="middle">
+<text y="119" font-size="29" font-weight="bold">TLS</text><text y="155" font-size="21">Sertifikat</text>
+</g><g transform="translate(157,0)"><path d="M-64 0H64M54 -9L64 0L54 9" stroke-width="3"/></g></g>
+<g transform="translate(795,170)">
+<path d="M-62 -46H62V46H-62ZM-62 -21H62M-49 -34h5M-36 -34h5M-23 -34h5M-48 -7h23V30h-23ZM-12 -7H48M-12 10H48M-12 27H23"/>
+<g fill="#103cca" stroke="none" font-family="monospace" text-anchor="middle">
+<text y="119" font-size="29" font-weight="bold">HTTP</text><text y="155" font-size="21">Respons portal</text>
+</g></g></svg>

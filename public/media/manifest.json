@@ -1,0 +1,119 @@
+{
+  "ciomy": {
+    "id": "ART-01",
+    "type": "Diagram",
+    "src": "/media/ciomy.svg",
+    "width": 960,
+    "height": 420,
+    "alt": "Diagram jalur host Ciomy melalui TLS Traefik, layanan aplikasi di K3s, dan penyimpanan MySQL.",
+    "caption": "Ciomy · Jalur permintaan dan penyimpanan"
+  },
+  "school": {
+    "id": "ART-02",
+    "type": "Diagram",
+    "src": "/media/portal.svg",
+    "width": 960,
+    "height": 420,
+    "alt": "Rencana pemeriksaan portal SMK BK Tasik dari resolusi DNS, TLS hingga respons HTTP.",
+    "caption": "Portal · Rencana verifikasi akses"
+  },
+  "actions": {
+    "id": "ART-03",
+    "type": "Arsip",
+    "src": "/media/actions.webp",
+    "width": 648,
+    "height": 636,
+    "alt": "Daftar langkah GitHub Actions dari checkout dan build Node.js hingga sinkronisasi dan restart di VPS.",
+    "caption": "GitHub Actions · Langkah pada run rama DevOps"
+  },
+  "pods": {
+    "id": "ART-04",
+    "type": "Arsip",
+    "src": "/media/pods.webp",
+    "width": 660,
+    "height": 208,
+    "alt": "Keluaran kubectl get pods dengan kolom READY, STATUS, RESTARTS dan AGE untuk beberapa workload.",
+    "caption": "kubectl get pods · Pemeriksaan status pod"
+  },
+  "eks": {
+    "id": "ART-05",
+    "type": "Arsip",
+    "src": "/media/eks-cluster.webp",
+    "width": 533,
+    "height": 159,
+    "alt": "Panel Amazon EKS menampilkan cluster ramaDevOps dengan status Active saat tangkapan dibuat.",
+    "caption": "Amazon EKS · Identitas dan versi cluster"
+  },
+  "resources": {
+    "id": "ART-06",
+    "type": "Arsip",
+    "src": "/media/eks-resources.webp",
+    "width": 533,
+    "height": 210,
+    "alt": "Bagian Cluster resources EKS berisi jumlah pod, node, dan node group pada saat dokumentasi.",
+    "caption": "Amazon EKS · Ringkasan resource"
+  },
+  "argo": {
+    "id": "ART-07",
+    "type": "Arsip",
+    "src": "/media/argocd.webp",
+    "width": 848,
+    "height": 550,
+    "alt": "Foto layar ArgoCD berisi pohon resource ramameet-prod, termasuk service, deployment, ReplicaSet, dan pod.",
+    "caption": "ArgoCD · Pohon resource ramameet-prod"
+  },
+  "bot": {
+    "id": "ART-08",
+    "type": "Arsip",
+    "src": "/media/argocd-lab.webp",
+    "width": 649,
+    "height": 226,
+    "alt": "Pohon resource ArgoCD rama-bot-gitops dengan service, web-dashboard, dan ingress.",
+    "caption": "ArgoCD · Tampilan aplikasi rama-bot-gitops"
+  },
+  "grafana": {
+    "id": "ART-09",
+    "type": "Arsip",
+    "src": "/media/grafana.webp",
+    "width": 648,
+    "height": 554,
+    "alt": "Cuplikan Grafana menampilkan indikator CPU dan RAM serta grafik Memory Basic dari Node Exporter.",
+    "caption": "Grafana · CPU dan memori VPS"
+  },
+  "disk": {
+    "id": "ART-10",
+    "type": "Arsip",
+    "src": "/media/grafana-disk.webp",
+    "width": 268,
+    "height": 311,
+    "alt": "Panel Disk Space Used Basic di Grafana membandingkan penggunaan ruang per mount point.",
+    "caption": "Grafana · Kapasitas per mount point"
+  },
+  "data": {
+    "id": "ART-11",
+    "type": "Diagram",
+    "src": "/media/data.svg",
+    "width": 960,
+    "height": 420,
+    "alt": "Jalur data PHP melalui mysqli ke MySQL dan jalur Python ke PostgreSQL atau Supabase.",
+    "caption": "Akses data · Pemisahan driver"
+  },
+  "hr": {
+    "id": "ART-12",
+    "type": "Diagram",
+    "src": "/media/hr.svg",
+    "width": 960,
+    "height": 420,
+    "alt": "Diagram alur data dari formulir lamaran melalui database rekrutmen ke panel HR.",
+    "caption": "Rekrutmen · Alur pencatatan"
+  },
+  "megah": {
+    "id": "ART-13",
+    "type": "Pending",
+    "src": null,
+    "width": 960,
+    "height": 420,
+    "alt": "Dokumentasi CV Megah Glory belum tersedia.",
+    "caption": "CV Megah Glory"
+  }
+}

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} — Rama{% endblock %}
+{% block description %}{{ project.problem }} {{ project.implementation }}{% endblock %}
+{% block main %}
+<article class="wrap detail">
+  <a class="back" href="/#proyek">{{ ui.icon('back') }} Semua proyek</a>
+  <header class="detail-title">
+    <div class="project-meta">{{ ui.status(project.status) }}<span>/projects/{{ project.slug }}</span></div>
+    <h1>{{ project.name }}</h1>
+    <p class="category">{{ project.category }}</p>
+  </header>
+  <div class="detail-layout">
+    <div class="record">
+      <h2>Masalah</h2><p>{{ project.problem }}</p>
+      <h2>Implementasi teknis</h2><p>{{ project.implementation }}</p>
+      <h2>Kendala &amp; risiko</h2><p>{{ project.tradeoff }}</p>
+      <h2>Verifikasi</h2>
+      <ol>{% for step in project.verify %}<li>{{ step }}</li>{% endfor %}</ol>
+      <dl class="facts">
+        <div><dt>Stack</dt><dd class="tools">{{ project.stack|join(" · ") }}</dd></div>
+        <div><dt>Contoh</dt><dd>{{ ui.artifact(project.artifact) }}</dd></div>
+        {% if project.external %}<div><dt>Tautan</dt><dd>{{ ui.out(project.external,project.external|replace("https://","")) }}</dd></div>{% endif %}
+      </dl>
+    </div>
+    <aside class="archive">
+      <p class="notice">{{ project.note }}</p>
+      {% for id in project.media %}{{ ui.figure(site.media[id]) }}{% endfor %}
+    </aside>
+  </div>
+  <a class="next-project" href="/projects/{{ after.slug }}"><span>Berikutnya</span>{{ after.name }} {{ ui.icon("right",26) }}</a>
+</article>
+{% endblock %}

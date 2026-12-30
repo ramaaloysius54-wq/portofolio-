@@ -1,0 +1,198 @@
+[
+  {
+    "slug": "ciomy",
+    "name": "Ciomy",
+    "category": "Live-Streaming Ops & Target Management",
+    "status": "Production",
+    "stack": [
+      "Next.js",
+      "Node.js",
+      "MySQL",
+      "K3s",
+      "Docker",
+      "Traefik",
+      "GitHub Actions"
+    ],
+    "problem": "Rekap sesi dan target host harus tetap tersedia saat aplikasi live-streaming diperbarui.",
+    "implementation": "Dalam rancangan ini, MySQL menyimpan data sesi di luar container aplikasi. GitHub Actions membangun image untuk K3s dan Traefik menangani routing TLS.",
+    "tradeoff": "Status pod tidak membuktikan data sesi terbaca. Periksa jalur dari domain sampai ke penyimpanan setelah tiap rollout.",
+    "verify": [
+      "Cocokkan versi image dengan commit rilis dan tunggu pod siap.",
+      "Uji HTTPS melalui domain, lalu baca kembali sesi uji setelah pergantian pod di staging.",
+      "Jika data tidak cocok, tahan rilis berikutnya dan periksa koneksi serta volume database."
+    ],
+    "artifact": "ciomy-health.sh",
+    "media": [
+      "ciomy"
+    ],
+    "external": "https://liveciomy.my.id",
+    "note": "Diagram merangkum rancangan deployment. Konfigurasi database yang aktif perlu dikonfirmasi pada lingkungan tujuan."
+  },
+  {
+    "slug": "gitops-argocd",
+    "name": "GitOps Drift Control dengan ArgoCD",
+    "category": "GitOps & Release Engineering",
+    "status": "Lab",
+    "stack": [
+      "ArgoCD",
+      "Kubernetes",
+      "GitHub Actions",
+      "Bash",
+      "Kustomize",
+      "Helm"
+    ],
+    "problem": "Perubahan manual di cluster dapat membuat konfigurasi aktif menyimpang dari revisi Git.",
+    "implementation": "Repo aplikasi dan manifest dipisah. ArgoCD mendeteksi drift lintas namespace atau cluster dan memulihkan konfigurasi lewat auto-healing.",
+    "tradeoff": "Self-heal dapat menghapus perbaikan darurat yang dibuat langsung di cluster. Rekam perubahan tersebut sebagai commit sebelum sinkronisasi berikutnya.",
+    "verify": [
+      "Render overlay Kustomize atau chart Helm. Periksa diff, namespace dan cluster tujuan.",
+      "Promosikan digest yang sama melalui commit per lingkungan. Amati status Synced dan Healthy.",
+      "Uji drift di namespace lab. Untuk rollback, revert commit rilis lalu periksa revisi yang disinkronkan."
+    ],
+    "artifact": "gitops-check.sh",
+    "media": [
+      "argo",
+      "bot"
+    ],
+    "external": null,
+    "note": "Foto memperlihatkan hubungan resource dari dua aplikasi. Bukti keberhasilan self-heal memerlukan rekaman sebelum dan sesudah sinkronisasi."
+  },
+  {
+    "slug": "cicd-k8s-rollout",
+    "name": "Automated CI/CD & K8s Rollout Engine",
+    "category": "CI/CD & Kubernetes Automation",
+    "status": "Internal",
+    "stack": [
+      "GitHub Actions",
+      "Jenkins",
+      "Bash",
+      "Kubernetes",
+      "Docker"
+    ],
+    "problem": "Build yang lolos bisa meninggalkan workload lama di VPS jika pergantian image gagal.",
+    "implementation": "Pipeline menguji build dan memeriksa digest image sebelum deploy ke VPS. Batas waktu rollout mencegah proses menunggu pod baru tanpa akhir.",
+    "tradeoff": "Restart paksa saat tidak ada perubahan bisa mengganggu layanan. Gunakan digest baru untuk rilis dan restart terkontrol hanya untuk memuat ulang konfigurasi.",
+    "verify": [
+      "Cocokkan digest artefak dengan image pada spesifikasi deployment.",
+      "Tahan promosi jika rollout status melewati batas waktu. Periksa event dan readiness sebelum mencoba ulang.",
+      "Uji endpoint dari jaringan pengguna dan bandingkan dengan respons dari Service."
+    ],
+    "artifact": "rollout-check.sh",
+    "media": [
+      "actions",
+      "pods"
+    ],
+    "external": null,
+    "note": "Run GitHub Actions yang diarsipkan memakai Node.js dan sinkronisasi VPS. Keluaran pod merupakan catatan terpisah. Pipeline Rust untuk portofolio ada di dalam paket sumber."
+  },
+  {
+    "slug": "aws-ec2-eks",
+    "name": "Terminal-First AWS EC2 & EKS Provisioning",
+    "category": "Cloud Infrastructure",
+    "status": "Lab",
+    "stack": [
+      "AWS EC2",
+      "AWS EKS",
+      "CLI/Bash",
+      "Docker",
+      "K8s"
+    ],
+    "problem": "Perbedaan akun, region, atau konteks terminal dapat mengarahkan deployment ke lingkungan yang salah.",
+    "implementation": "Skrip Bash memakai AWS CLI untuk deploy ke EC2. Berkas konfigurasi eksctl menyimpan parameter pembuatan cluster EKS agar bisa ditinjau dan dipakai ulang.",
+    "tradeoff": "Konfigurasi yang dapat diulang tetap berpotensi menimbulkan biaya. Tinjau jumlah node, kelas instance, dan resource yang tertinggal di lab.",
+    "verify": [
+      "Konfirmasi profil, region, dan target EC2 melalui CLI sebelum menjalankan image aplikasi.",
+      "Tinjau konfigurasi eksctl, lalu verifikasi status control plane melalui describe-cluster.",
+      "Periksa node Ready dan akses aplikasi. Status Active di EKS saja belum memastikan workload siap."
+    ],
+    "artifact": "aws-inventory.sh",
+    "media": [
+      "eks",
+      "resources"
+    ],
+    "external": null,
+    "note": "Cuplikan konsol menampilkan EKS pada saat dokumentasi. Nama akun, ARN, sertifikat, dan endpoint tidak disertakan."
+  },
+  {
+    "slug": "vps-telemetry",
+    "name": "VPS Health Telemetry (Prometheus & Grafana)",
+    "category": "Observability & Monitoring",
+    "status": "Lab",
+    "stack": [
+      "Prometheus",
+      "Grafana",
+      "Bash",
+      "Docker Compose",
+      "K8s"
+    ],
+    "problem": "Kapasitas disk yang masih cukup bisa menyamarkan antrean I/O dan tekanan memori pada VPS.",
+    "implementation": "Prometheus mengambil metrik Node Exporter. Panel Grafana membandingkan CPU, RAM, ruang SSD, latensi I/O, dan uptime pada rentang waktu yang sama.",
+    "tradeoff": "Ambang sensitif memicu alert saat lonjakan singkat. Tentukan durasi dan ambang dari pola beban per host, lalu pisahkan target hilang dari saturasi.",
+    "verify": [
+      "Pastikan target Prometheus terjangkau dan label instance mengarah ke host yang benar.",
+      "Bandingkan panel disk dengan mount point dan perangkat yang dilayani. Pisahkan waktu baca dari waktu tulis.",
+      "Uji pengiriman alert dan pemulihannya di lab. Periksa celah data sebelum menyimpulkan layanan normal."
+    ],
+    "artifact": "vps.promql",
+    "media": [
+      "grafana",
+      "disk"
+    ],
+    "external": null,
+    "note": "Panel Grafana diambil pada satu waktu. Angka arsip ini tidak dipakai sebagai metrik real-time untuk website."
+  },
+  {
+    "slug": "smk-bk-tasik",
+    "name": "Portal Institusi SMK BK Tasik",
+    "category": "Institutional Web & Deployment",
+    "status": "Archived",
+    "stack": [
+      "PHP (mysqli)",
+      "Linux Hosting/Server",
+      "Bash",
+      "Git"
+    ],
+    "problem": "Arsip portal pendidikan perlu membedakan tautan publik, kontribusi teknis, dan kondisi layanan terkini.",
+    "implementation": "Rencana verifikasi mencakup DNS, TLS, respons HTTP, dan pencocokan revisi Git dengan catatan deployment yang diizinkan.",
+    "tradeoff": "Satu respons HTTP tidak cukup untuk menyimpulkan uptime atau keamanan. Riwayat pemantauan dan hasil pemeriksaan yang diizinkan perlu dicatat terpisah.",
+    "verify": [
+      "Uptime belum diverifikasi. Isi periode pemantauan, sumber, dan waktu pemeriksaan terakhir.",
+      "Keamanan belum diverifikasi. Dokumentasikan ruang lingkup, izin, serta hasil tinjauan konfigurasi dan dependensi.",
+      "Konfirmasi peran dan bukti kontribusi sebelum memperbarui arsip."
+    ],
+    "artifact": "portal-verification.md",
+    "media": [
+      "school"
+    ],
+    "external": "https://smkbktasik.sch.id",
+    "note": "[PERAN: pengembangan/migrasi/maintenance]",
+    "role_pending": true
+  },
+  {
+    "slug": "multi-runtime-data",
+    "name": "Multi-Runtime App & Database Layer (Python / PHP)",
+    "category": "Backend & Data Architecture",
+    "status": "Lab",
+    "stack": [
+      "Python",
+      "PHP (mysqli)",
+      "PostgreSQL",
+      "MySQL",
+      "Supabase"
+    ],
+    "problem": "Validasi yang berbeda di Python dan PHP dapat membuat data tidak konsisten saat skema berubah.",
+    "implementation": "Validasi, migrasi, dan backup berjalan terpisah. PHP memakai mysqli untuk MySQL, sementara Python terhubung ke PostgreSQL atau Supabase.",
+    "tradeoff": "Transaksi dan dukungan DDL berbeda antar mesin. Uji migrasi pada salinan data dan pastikan versi lama masih dapat membaca skema baru.",
+    "verify": [
+      "Gunakan parameter kueri dan validasi tipe, panjang data, serta nilai kosong sebelum menulis.",
+      "Jalankan pengujian untuk input ganda, pelanggaran constraint, dan transaksi yang gagal.",
+      "Pulihkan backup ke database terisolasi dan cocokkan struktur serta sampel hasil baca."
+    ],
+    "artifact": "data-contract.sql",
+    "media": [
+      "data"
+    ],
+    "external": null,
+    "note": "Contoh SQL memakai data lokal untuk memeriksa batasan pada jalur tulis. Sesuaikan transaksi dan migrasi dengan mesin database yang dipakai."
+  }
+]

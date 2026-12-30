@@ -1,0 +1,17 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/**
+!content/
+!content/**
+!templates/
+!templates/**
+!public/
+!public/**
+**/.env*
+**/*.sqlite3*
+**/*.db
+**/*.pem
+**/*.key
+**/*.pfx

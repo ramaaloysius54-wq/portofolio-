@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 420" width="960" height="420" fill="none" stroke="#1549f0" stroke-width="2.5">
+<defs><pattern id="grid" patternUnits="userSpaceOnUse" width="24" height="24"><path d="M24 0H0V24" opacity=".18" stroke-width="1.3"/></pattern></defs>
+<rect width="960" height="420" fill="#f5f8ff"/><rect width="960" height="420" fill="url(#grid)"/>
+<path d="M75 83H308V175H75ZM75 246H308V338H75ZM577 83H885V175H577ZM577 246H885V338H577ZM308 129H577M563 117L577 129L563 141M308 292H577M563 280L577 292L563 304"/>
+<g font-family="monospace" text-anchor="middle" stroke="none" fill="#103cca" font-size="32">
+<text x="190" y="140">PHP</text><text x="190" y="303">Python</text><text x="730" y="140">MySQL</text><text x="730" y="287">PostgreSQL</text>
+<g font-size="23"><text x="730" y="316">/ Supabase</text><text x="442" y="110">mysqli</text><text x="442" y="273">Driver SQL</text></g>
+</g></svg>

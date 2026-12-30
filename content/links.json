@@ -1,0 +1,24 @@
+{
+  "name": "Rama",
+  "domain": "portofoliorama.my.id",
+  "title": "DevOps Engineer",
+  "specialties": "Cloud/Kubernetes Specialist & Full-Stack Developer",
+  "github": "https://github.com/Ramaaloysius12",
+  "sites": [
+    {
+      "url": "https://liveciomy.my.id",
+      "domain": "liveciomy.my.id",
+      "context": "Operasional live & target host"
+    },
+    {
+      "url": "https://smkbktasik.sch.id",
+      "domain": "smkbktasik.sch.id",
+      "context": "Portal institusi pendidikan"
+    },
+    {
+      "url": "https://atxor.my.id",
+      "domain": "atxor.my.id",
+      "context": "Eksperimen teknis"
+    }
+  ]
+}

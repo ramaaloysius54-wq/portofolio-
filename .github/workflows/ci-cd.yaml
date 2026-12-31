@@ -242,7 +242,7 @@ jobs:
           path: ~/.ssh/rama_portfolio_known_hosts
           key: rama-vps-host-key-v1
 
-      - name: SSH, apply, await rollout and check readiness
+      - name: Check the VPS checkout, apply, verify rollout and sync the release
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
@@ -255,8 +255,11 @@ jobs:
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           test -s scripts/vps-check.py
+          test -s scripts/sync-vps.sh
           {
             printf 'image=%q\n' "$IMAGE"
+            printf 'release_sha=%q\n' "$GITHUB_SHA"
+            printf 'sync_script=%q\n' "$(base64 -w0 scripts/sync-vps.sh)"
             printf 'expected_context=%q\n' "$KUBE_CONTEXT"
             printf 'manifest=%q\n' "$(base64 -w0 "$RUNNER_TEMP/portfolio.yaml")"
             printf 'health=%q\n' "$(base64 -w0 scripts/health-check.sh)"
@@ -274,6 +277,8 @@ jobs:
           printf '%s' "$manifest" | base64 -d > "$tmp/portfolio.yaml"
           printf '%s' "$health" | base64 -d > "$tmp/health-check.sh"
           printf '%s' "$checker" | base64 -d > "$tmp/vps-check.py"
+          printf '%s' "$sync_script" | base64 -d > "$tmp/sync-vps.sh"
+          unset sync_script
           unset checker
           unset manifest health
           grep -Fq "image: $image" "$tmp/portfolio.yaml"
@@ -290,6 +295,7 @@ jobs:
           k+=(--context "$ctx")
           export KUBE_CONTEXT="$ctx"
           python3 "$tmp/vps-check.py" guard
+          bash "$tmp/sync-vps.sh" "$release_sha" check
           namespace=$("${k[@]}" get namespace "$ns" --ignore-not-found -o name)
           if [[ -z "$namespace" ]]; then "${k[@]}" create namespace "$ns"; fi
           k+=(-n "$ns")
@@ -327,15 +333,30 @@ jobs:
           done
           if [[ -z "$port" ]]; then cat "$tmp/port.log" >&2; exit 1; fi
           NO_PROXY=127.0.0.1 no_proxy=127.0.0.1 bash "$tmp/health-check.sh" "http://127.0.0.1:$port"
+          bash "$tmp/sync-vps.sh" "$release_sha" sync
           echo 'Rollout dan pemeriksaan aplikasi di VPS berhasil.'
           VPS_SCRIPT
           } > "$work/release.sh"
           bash -n "$work/release.sh"
           bash scripts/ssh-vps.sh < "$work/release.sh"
 
-      - name: Verify public TLS and domain
-        if: vars.CHECK_PUBLIC_HTTPS == 'true'
-        run: bash scripts/health-check.sh https://portofoliorama.my.id
+      - name: Verify public HTTPS, redirect and portfolio identity
+        run: |
+          set -euo pipefail
+          host=portofoliorama.my.id
+          curl -fsS --max-time 12 --retry 5 --retry-all-errors --retry-delay 4 \
+            -D "$RUNNER_TEMP/tls.headers" "https://$host/" -o "$RUNNER_TEMP/public.html"
+          grep -Fq 'portofoliorama.my.id' "$RUNNER_TEMP/public.html"
+          grep -Fq 'CV Kunikita Persada' "$RUNNER_TEMP/public.html"
+          redirect=$(curl -sS --max-time 12 --retry 2 -o /dev/null -w '%{http_code} %{redirect_url}' "http://$host/")
+          [[ "$redirect" =~ ^30[1278]\ https://portofoliorama\.my\.id/$ ]]
+          bash scripts/health-check.sh "https://$host"
+          if grep -iq '^x-rama-origin: http-read-only' "$RUNNER_TEMP/tls.headers"; then
+            echo "::warning::Cloudflare memakai HTTP ke origin. Formulir nonaktif sampai koneksi origin memakai HTTPS."
+            if grep -Fq 'id="inquiry"' "$RUNNER_TEMP/public.html"; then exit 1; fi
+          else
+            grep -Fq 'id="inquiry"' "$RUNNER_TEMP/public.html"
+          fi
 
   promote:
     name: Update ArgoCD source

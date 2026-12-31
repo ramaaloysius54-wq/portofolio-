@@ -5,12 +5,12 @@ metadata:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
     traefik.ingress.kubernetes.io/router.tls: "true"
+    traefik.ingress.kubernetes.io/router.tls.certresolver: ciomyle
 spec:
   ingressClassName: traefik
   tls:
     - hosts:
         - portofoliorama.my.id
-      secretName: portofolio-rama-tls
   rules:
     - host: portofoliorama.my.id
       http:

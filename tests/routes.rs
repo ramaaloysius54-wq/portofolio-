@@ -49,6 +49,26 @@ fn inquiry() -> Value {
 }
 
 #[tokio::test]
+async fn read_only_edge_omits_contact_fields() {
+    let (app, _db) = site();
+    let req = Request::get("/")
+        .header("x-rama-read-only", "true")
+        .body(Body::empty())
+        .unwrap();
+    let page = text(request(&app, req).await).await;
+    assert!(page.contains("Formulir sementara dinonaktifkan"));
+    assert!(
+        page.replace("&#x2f;", "/")
+            .contains("github.com/Ramaaloysius12")
+    );
+    assert!(!page.contains("/api/inquiries"));
+    assert!(!page.contains("type=\"email\""));
+    let direct = text(get(&app, "/").await).await;
+    assert!(direct.contains("id=\"inquiry\""));
+    assert!(direct.contains("/api/inquiries"));
+}
+
+#[tokio::test]
 async fn api_and_pages_share_seven_projects() {
     let (app, _db) = site();
     let res = get(&app, "/").await;

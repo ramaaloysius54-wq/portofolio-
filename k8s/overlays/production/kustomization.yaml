@@ -4,4 +4,5 @@ namespace: rama-portfolio
 resources:
   - ../../base
   - ingress.yaml
+  - web.yaml
 # scripts/render-k8s.sh appends an image pinned by digest in a temporary copy.

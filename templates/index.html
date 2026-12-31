@@ -113,6 +113,9 @@
     <p class="lead">Ceritakan layanan yang sedang dibangun, kendala teknisnya, dan hasil yang ingin dicapai.</p>
     {{ ui.out(site.links.github,"github.com/Ramaaloysius12") }}
   </div>
+  {% if read_only %}
+  <p class="lead">Formulir sementara dinonaktifkan untuk melindungi isi pesan. Profil Rama tetap bisa diakses melalui GitHub.</p>
+  {% else %}
   <form id="inquiry" method="post" action="/api/inquiries">
     <label>Nama<input name="name" autocomplete="name" required minlength="2" maxlength="80"></label>
     <label>Email<input name="email" type="email" autocomplete="email" required maxlength="254"></label>
@@ -124,5 +127,6 @@
     </div>
     <noscript>Aktifkan JavaScript untuk mengirim formulir atau hubungi Rama melalui GitHub.</noscript>
   </form>
+  {% endif %}
 </section>
 {% endblock %}

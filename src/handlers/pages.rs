@@ -1,7 +1,7 @@
 use crate::AppState;
 use axum::{
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{Html, IntoResponse, Response},
 };
 use minijinja::{Value, context};
@@ -24,11 +24,13 @@ fn render(s: &AppState, name: &str, vars: Value, code: StatusCode) -> Response {
     }
 }
 
-pub async fn home(State(s): State<AppState>) -> Response {
+pub async fn home(State(s): State<AppState>, headers: HeaderMap) -> Response {
+    // The HTTP edge route can only restrict rendering. POST remains HTTPS-only at ingress.
+    let read_only = headers.contains_key("x-rama-read-only");
     render(
         &s,
         "index.html",
-        context! {site=>s.catalog.as_ref(), current=>"home"},
+        context! {site=>s.catalog.as_ref(), current=>"home", read_only=>read_only},
         StatusCode::OK,
     )
 }

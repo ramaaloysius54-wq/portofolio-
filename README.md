@@ -4,7 +4,7 @@ Website untuk **portofoliorama.my.id** dengan Axum, Tokio, Serde, tower-http dan
 
 ## Deploy Kubernetes di VPS
 
-Push ke main hanya menjalankan verifikasi, termasuk 10 tes unit dan 9 tes integrasi. Untuk merilis, buka Actions → Rama Portfolio CI-CD → Run workflow dari main, lalu pilih deploy. Cek kondisi node secara terpisah dengan cek-vps. Atur tiga repository secret **VPS_USERNAME**, **VPS_HOST**, dan **VPS_PASSWORD** di [GitHub Actions](https://github.com/ramaaloysius54-wq/portofolio-/settings/secrets/actions). Lihat [panduan deploy](docs/DEPLOY.md) untuk syarat cluster, akses image, HTTPS, dan pilihan GitOps.
+Push ke main hanya menjalankan verifikasi, termasuk 10 tes unit dan 10 tes integrasi. Untuk merilis, buka Actions → Rama Portfolio CI-CD → Run workflow dari main, lalu pilih deploy. Dalam mode VPS, rilis memeriksa TLS publik dan menyinkronkan commit yang sama ke `~/portofolio-` setelah rollout berhasil. Cek kondisi node secara terpisah dengan cek-vps. Atur tiga repository secret **VPS_USERNAME**, **VPS_HOST**, dan **VPS_PASSWORD** di [GitHub Actions](https://github.com/ramaaloysius54-wq/portofolio-/settings/secrets/actions). Lihat [panduan deploy](docs/DEPLOY.md) untuk syarat cluster, akses image, HTTPS, dan pilihan GitOps.
 
 ## Lihat tampilannya
 

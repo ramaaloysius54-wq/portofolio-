@@ -8,9 +8,10 @@ Paket perbaikan ini untuk repo portofolio yang sudah ada. Simpan dulu perubahan 
 
 ~~~bash
 git status --short
-git add .github/workflows/ci-cd.yaml scripts/ssh-vps.sh scripts/vps-check.py tests/deploy.py docs/DEPLOY.md README.md
+git add .github/workflows/ci-cd.yaml scripts/ssh-vps.sh scripts/vps-check.py scripts/sync-vps.sh tests/deploy.py docs/DEPLOY.md README.md
+git add k8s/overlays/production src/handlers/pages.rs templates/index.html tests/routes.rs
 git diff --cached --stat
-git commit -m "Check node pressure before manual Kubernetes rollout"
+git commit -m "Manage HTTPS and sync the deployed portfolio checkout"
 git push origin main
 ~~~
 
@@ -38,7 +39,7 @@ Tanpa fingerprint, pada koneksi pertama SSH menerima kunci host baru secara otom
 
 ## 2. Cek kesiapan VPS
 
-Gunakan akun yang sama dengan VPS_USERNAME. VPS perlu Python 3, Bash, curl, utilitas Linux standar, dan kubectl atau k3s kubectl dengan kubeconfig yang benar. Workflow memakai konteks aktif pada sesi SSH noninteraktif. Variabel repo opsional VPS_KUBE_CONTEXT dapat mengunci nama konteks. Periksa cluster sebelum push pertama.
+Gunakan akun yang sama dengan VPS_USERNAME. VPS perlu Python 3, Git, Bash, curl, utilitas Linux standar, dan kubectl atau k3s kubectl dengan kubeconfig yang benar. Workflow memakai konteks aktif pada sesi SSH noninteraktif. Variabel repo opsional VPS_KUBE_CONTEXT dapat mengunci nama konteks. Periksa cluster sebelum push pertama.
 
 ~~~bash
 kubectl config current-context
@@ -51,7 +52,7 @@ kubectl auth can-i patch deployments -n rama-portfolio
 kubectl auth can-i create pods/portforward -n rama-portfolio
 ~~~
 
-Akun perlu membaca namespace, membuatnya bila belum ada, membaca serta menerapkan Deployment, Service, Ingress dan PVC, menunggu rollout, serta memakai port-forward. Bila akses dibatasi, admin cluster dapat membuat namespace terlebih dahulu. Gunakan akun dengan hak secukupnya. Pastikan node tujuan Linux amd64, IngressClass traefik dan StorageClass default yang bisa menyediakan volume ReadWriteOnce 1 GiB. Aplikasi memakai UID/GID 10001 dan SQLite. Satu replika memakai strategi Recreate sehingga pergantian pod dapat menghentikan layanan sebentar. PVC dan pesan tetap dipertahankan.
+Akun perlu membaca namespace, membuatnya bila belum ada, membaca serta menerapkan Deployment, Service, Ingress, IngressRoute, Middleware dan PVC, menunggu rollout, serta memakai port-forward. Bila akses dibatasi, admin cluster dapat membuat namespace terlebih dahulu. Gunakan akun dengan hak secukupnya. Pastikan node tujuan Linux amd64, IngressClass traefik dan StorageClass default yang bisa menyediakan volume ReadWriteOnce 1 GiB. Aplikasi memakai UID/GID 10001 dan SQLite. Satu replika memakai strategi Recreate sehingga pergantian pod dapat menghentikan layanan sebentar. PVC dan pesan tetap dipertahankan.
 
 ## 3. Pulihkan node sebelum deploy
 
@@ -100,7 +101,19 @@ PR dan push main menjalankan verifikasi Rust, UI, manifest, serta simulasi deplo
 | cache-vps | Membersihkan cache seperti langkah 3, lalu memeriksa ulang. Tidak merilis aplikasi. |
 | deploy | Menguji kode dan memeriksa VPS. Jika keduanya lolos, workflow membangun image, mengetes container, lalu menerbitkan digest ke GHCR. |
 
-Dalam mode vps, kondisi diperiksa lagi sebelum membuat namespace dan setelah server-side dry-run. Rollout, PVC Bound, digest deployment, dan empat endpoint HTTP di dalam cluster harus lolos. Jika rollout atau pemeriksaan PVC gagal, workflow menampilkan kondisi disk, StorageClass dan event portofolio. Tidak ada rollback atau penghapusan data otomatis. Secret TLS dan DNS harus disiapkan terpisah. Untuk menguji HTTPS dari luar, aktifkan CHECK_PUBLIC_HTTPS=true.
+Dalam mode vps, kondisi diperiksa lagi sebelum membuat namespace dan setelah server-side dry-run. Rollout, PVC Bound, digest deployment, dan empat endpoint HTTP di dalam cluster harus lolos. Jika rollout atau pemeriksaan PVC gagal, workflow menampilkan kondisi disk, StorageClass dan event portofolio. Tidak ada rollback atau penghapusan data otomatis. Setelah sinkronisasi folder, runner menguji identitas halaman, pengalihan HTTP, TLS publik dan empat endpoint. Bila pemeriksaan publik gagal, cek hasil rollout dan commit di VPS sebelum mengulang rilis.
+
+### Folder sumber di VPS
+
+Pada setiap operasi `deploy` dalam mode `vps`, skrip `scripts/sync-vps.sh` memeriksa `$HOME/portofolio-` milik pengguna SSH. Untuk akun root, lokasinya `/root/portofolio-`. VPS harus bisa membaca repo publik melalui HTTPS tanpa login. Setelah aplikasi dan PVC siap, skrip membuat checkout pertama atau memajukan branch main dengan fast-forward ke SHA yang dipakai untuk membangun image. Push biasa hanya menjalankan pengujian. Pilih deploy untuk memperbarui Kubernetes dan folder secara bersamaan.
+
+Jika folder merupakan symlink, berisi repo lain, memiliki perubahan lokal pada berkas terlacak, atau memerlukan penggabungan manual, skrip berhenti. Tidak ada `reset --hard`, `git clean`, atau penghapusan folder lama. File lokal seperti `.env` dan `var/` tetap di tempatnya. SQLite aplikasi berada pada PVC terpisah. Workflow tidak memasukkan kata sandi ke dalam checkout. Gunakan perintah berikut untuk mencocokkan SHA dengan log `SYNC_OK`.
+
+~~~bash
+git -C "$HOME/portofolio-" rev-parse HEAD
+git -C "$HOME/portofolio-" status --short --untracked-files=no
+kubectl -n rama-portfolio get deployment rama-portfolio -o jsonpath='{.spec.template.spec.containers[0].image}'
+~~~
 
 Mode gitops hanya mempromosikan manifest setelah tes dan publikasi dalam operasi deploy. Mode ini tidak memakai SSH untuk proses promosi dan tidak menyatakan cluster sudah sehat. Jalankan cek-vps secara terpisah bila diperlukan. Jangan serahkan aplikasi ke Argo CD selama node masih bermasalah.
 
@@ -110,14 +123,17 @@ Untuk memakai tiga secret saja, pastikan Kubernetes bisa menarik package **rama-
 
 ### DNS dan HTTPS
 
-Arahkan DNS portofoliorama.my.id ke alamat Traefik yang melayani VPS. Ingress memakai entrypoint websecure dan Secret TLS portofolio-rama-tls. Gunakan cert-manager atau sertifikat sah yang telah ada pada operator. Jalankan perintah berikut hanya jika perlu memasang sertifikat yang sudah diterbitkan.
+Ingress `rama-portfolio` hanya menangani `portofoliorama.my.id`. Traefik menggunakan resolver ACME yang sudah terpasang, `ciomyle`, untuk menerbitkan dan memperbarui sertifikat secara otomatis. Konfigurasi tidak memerlukan Secret TLS manual. Biarkan validasi HTTP-01 di port 80 mencapai Traefik. Jangan menyalin sertifikat, menghapus penyimpanan ACME, atau mengubah resolver bersama.
+
+Aturan `web.yaml` membutuhkan CRD Traefik v3 IngressRoute dan Middleware. Port 80 mengalihkan pengguna ke HTTPS tanpa mengganggu jalur ACME. Untuk koneksi Cloudflare ke origin yang masih memakai HTTP, rute sementara hanya mengizinkan GET/HEAD dari [IP resmi Cloudflare](https://www.cloudflare.com/ips/) untuk pengunjung HTTPS. Header `X-Rama-Origin: http-read-only` menandai jalur ini. Formulir tidak dirender dan POST tidak diteruskan. Daftar IP di manifest perlu diperiksa ketika Cloudflare menerbitkan perubahan.
+
+Setelah sertifikat VPS valid, pilih [Full (strict)](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) khusus untuk domain portofolio. Pastikan header penanda hilang dan formulir tampil lagi tanpa deploy ulang. Jangan mengubah pengaturan domain lain. Periksa sertifikat langsung dari VPS dan bandingkan dengan respons publik.
 
 ~~~bash
-kubectl -n rama-portfolio create secret tls portofolio-rama-tls \
-  --cert=fullchain.pem --key=privkey.pem --dry-run=client -o yaml | kubectl apply -f -
+curl -fsS --resolve portofoliorama.my.id:443:127.0.0.1 https://portofoliorama.my.id/readyz
+curl -fsSI https://portofoliorama.my.id/
+bash scripts/health-check.sh https://portofoliorama.my.id
 ~~~
-
-Sertifikat, DNS, pemasangan cluster, dan izin akun dikelola di luar workflow. Periksa konfigurasi TRUSTED_PROXY_CIDRS bila semua pengunjung berbagi kuota permintaan di belakang Traefik.
 
 ### Diagnosis dan pemulihan
 

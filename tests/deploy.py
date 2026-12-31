@@ -46,6 +46,73 @@ def test_cache_scope():
     print("PASS cache cleanup scope (mock)")
 
 
+def local_origin(root, env):
+    # Exercise real Git semantics without connecting to the VPS or to GitHub.
+    origin = root / "repository"
+    origin.mkdir()
+    env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0=f"url.{origin.as_uri()}.insteadOf",
+               GIT_CONFIG_VALUE_0="https://github.com/ramaaloysius54-wq/portofolio-.git",
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+               GIT_ALLOW_PROTOCOL="file", GIT_AUTHOR_NAME="Fixture", GIT_COMMITTER_NAME="Fixture",
+               GIT_AUTHOR_EMAIL="runner@example.invalid", GIT_COMMITTER_EMAIL="runner@example.invalid")
+
+    def git(*args, path=origin):
+        return subprocess.check_output(["git", "-C", str(path), *args], env=env, text=True).strip()
+
+    def update(contents, filename="Cargo.toml"):
+        (origin / filename).write_text(contents)
+        git("add", "--force", filename)
+        git("commit", "-q", "-m", "release")
+        return git("rev-parse", "HEAD")
+
+    git("init", "-q", "-b", "main")
+    (origin / ".gitignore").write_text(".env\nvar/\n")
+    git("add", ".gitignore")
+    env["GITHUB_SHA"] = update("v1")
+    return git, update
+
+
+def test_sync():
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        env = dict(os.environ, HOME=tmp)
+        git, update = local_origin(root, env)
+        dest = root / "portofolio-"
+
+        def sync(sha, mode="sync", ok=True):
+            run = subprocess.run(["bash", ROOT / "scripts/sync-vps.sh", sha, mode], env=env,
+                                 capture_output=True, timeout=20, text=True)
+            assert (run.returncode == 0) == ok, (run.stdout, run.stderr)
+
+        first = env["GITHUB_SHA"]
+        sync(first, "check")
+        assert not dest.exists()
+        dest.symlink_to(root / "repository")
+        sync(first, ok=False)
+        dest.unlink()
+        sync(first)
+        assert git("rev-parse", "HEAD", path=dest) == first
+        (dest / ".env").write_text("fixture")
+        (dest / "var").mkdir()
+        (dest / "var/inbox.db").write_text("database fixture")
+        second = update("v2")
+        sync(first, ok=False)
+        sync(second, "check")
+        assert (dest / "Cargo.toml").read_text() == "v1"
+        sync(second)
+        sync(second)
+        assert (dest / "Cargo.toml").read_text() == "v2"
+        (dest / "Cargo.toml").write_text("local")
+        sync(update("v3"), "check", ok=False)
+        assert (dest / "Cargo.toml").read_text() == "local"
+        (dest / "Cargo.toml").write_text("v2")
+        sync(update("blocked", ".env"), ok=False)
+        assert git("rev-parse", "HEAD", path=dest) == second
+        assert (dest / ".env").read_text() == "fixture"
+        assert (dest / "var/inbox.db").read_text() == "database fixture"
+    print("PASS checkout, fast-forward, repeated sync, SHA guard, local data and symlink protection")
+
+
 def simulate():
     with tempfile.TemporaryDirectory() as sandbox:
         root = Path(sandbox)
@@ -68,6 +135,7 @@ def simulate():
                    BIND_ADDR="127.0.0.1:"+port, DB_PATH=str(root / "inbox.db"),
                    TRUSTED_PROXY_CIDRS="", TRACE=str(root / "trace"))
         env.update(VPS_SSH_FINGERPRINT="", OPERATION="cek-vps")
+        local_origin(root, env)
         assert env["REAL_KUBECTL"]
         for case in ["ok", "pressure", "taint", "cordon", "notready", "memory"]:
             node = {"metadata":{"name":"gian-21568"}, "spec":{"unschedulable":case=="cordon"},
@@ -197,8 +265,29 @@ esac
                 run(1)
                 spec = (root / "portfolio.yaml").read_text()
                 objects = list(yaml.safe_load_all(spec))
-                assert {o["kind"] for o in objects} == {"PersistentVolumeClaim", "Deployment", "Service", "Ingress"}
+                assert {o["kind"] for o in objects} == {"PersistentVolumeClaim", "Deployment", "Service", "Ingress", "Middleware", "IngressRoute"}
                 assert all(o["metadata"]["namespace"] == "rama-portfolio" for o in objects)
+                ingress = next(obj for obj in objects if obj["kind"] == "Ingress" and obj["metadata"]["name"] == "rama-portfolio")
+                tls = ingress["metadata"]["annotations"]
+                assert tls["traefik.ingress.kubernetes.io/router.tls.certresolver"] == "ciomyle"
+                assert tls["traefik.ingress.kubernetes.io/router.entrypoints"] == "websecure"
+                assert ingress["spec"]["tls"] == [{"hosts": ["portofoliorama.my.id"]}]
+                assert [r["host"] for r in ingress["spec"]["rules"]] == ["portofoliorama.my.id"]
+                assert ingress["spec"]["rules"][0]["http"]["paths"][0]["backend"]["service"] == {"name":"rama-portfolio","port":{"number":80}}
+                http = next(o for o in objects if o["kind"] == "IngressRoute")["spec"]
+                assert http["entryPoints"] == ["web"]
+                public, redirect = http["routes"]
+                for r in http["routes"]:
+                    assert r["match"].startswith("Host(`portofoliorama.my.id`) && ")
+                    assert "!PathPrefix(`/.well-known/acme-challenge/`)" in r["match"]
+                    assert r["services"] == [{"name":"rama-portfolio","port":80}]
+                assert "(Method(`GET`) || Method(`HEAD`))" in public["match"]
+                assert [m["name"] for m in public["middlewares"]] == ["rama-public-edge", "rama-edge-marker"]
+                assert redirect["middlewares"] == [{"name":"rama-https"}]
+                rules = {o["metadata"]["name"]: o["spec"] for o in objects if o["kind"] == "Middleware"}
+                assert rules["rama-https"]["redirectRegex"]["replacement"] == "https://portofoliorama.my.id/${1}"
+                assert rules["rama-edge-marker"]["headers"]["customRequestHeaders"]["X-Rama-Read-Only"] == "true"
+                assert len(rules["rama-public-edge"]["ipAllowList"]["sourceRange"]) == 22
                 assert ("name: ghcr-pull" in spec) == case.startswith("private")
                 assert "image: " + env["IMAGE"] in spec
                 success = case in ("first", "update", "private", "restricted")
@@ -216,6 +305,9 @@ esac
                     assert "FailedScheduling" in output
                 if success:
                     assert "OK  /readyz" in output
+                    assert "SYNC_OK ~/portofolio- " + env["GITHUB_SHA"] in output
+                else:
+                    assert "SYNC_OK" not in output
                 print("PASS", case)
         finally:
             server.terminate()
@@ -224,4 +316,5 @@ esac
 
 if __name__ == "__main__":
     test_cache_scope()
+    test_sync()
     simulate()

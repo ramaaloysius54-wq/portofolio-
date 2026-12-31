@@ -2,6 +2,20 @@
 
 Tujuan rilis adalah namespace **rama-portfolio** untuk **portofoliorama.my.id**. Sumber [ramaaloysius54-wq/portofolio-](https://github.com/ramaaloysius54-wq/portofolio-) memakai branch main. Tautan profil yang tampil di halaman portofolio tetap Ramaaloysius12 sesuai identitas yang diberikan.
 
+## Memasang pembaruan dari ZIP
+
+Paket perbaikan ini untuk repo portofolio yang sudah ada. Simpan dulu perubahan lokal, terutama di workflow dan skrip. Ekstrak **seluruh** ZIP di direktori yang berisi Cargo.toml. Folder .github tersembunyi pada beberapa pengelola berkas. Periksa semua perubahan sebelum commit.
+
+~~~bash
+git status --short
+git add .github/workflows/ci-cd.yaml scripts/ssh-vps.sh scripts/vps-check.py tests/deploy.py docs/DEPLOY.md README.md
+git diff --cached --stat
+git commit -m "Check node pressure before manual Kubernetes rollout"
+git push origin main
+~~~
+
+Pilih run baru pada main. Tombol Re-run pada run lama memakai workflow lama.
+
 ## 1. Isi tiga GitHub Actions Secrets
 
 Buka [Settings → Secrets and variables → Actions](https://github.com/ramaaloysius54-wq/portofolio-/settings/secrets/actions) pada repo itu dan tambahkan tiga repository secret berikut.
@@ -14,17 +28,24 @@ Buka [Settings → Secrets and variables → Actions](https://github.com/ramaalo
 
 Runner menghubungi port SSH 22 dengan sshpass. Password dibaca lewat variabel proses SSHPASS. Jangan meletakkannya di file YAML, perintah terminal, chat, atau repositori. Tidak perlu membuat SSH private key, PAT GitHub, atau secret tambahan untuk menjalankan workflow dengan image publik. Token GitHub untuk akses registry dan pemeriksaan commit disediakan otomatis oleh Actions.
 
-Pada koneksi pertama, SSH menerima kunci host baru secara otomatis dan menyimpan kunci publik server ke cache Actions dengan alias rama-vps. Koneksi berikutnya menolak kunci yang berbeda selama cache tersedia. Identitas sambungan pertama, termasuk setelah cache hilang atau kedaluwarsa, belum diverifikasi melalui jalur independen. Pastikan alamat host benar. Jika kunci berubah, konfirmasikan melalui konsol penyedia VPS sebelum menghapus cache rama-vps-host-key-v1.
+Untuk memverifikasi identitas server sebelum mengirim password, ambil fingerprint kunci publik melalui konsol VPS tepercaya. Simpan bagian SHA256 saja sebagai **variable** opsional VPS_SSH_FINGERPRINT. Tidak perlu membuat SSH key pengguna.
+
+~~~bash
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}'
+~~~
+
+Tanpa fingerprint, pada koneksi pertama SSH menerima kunci host baru secara otomatis dan menyimpan kunci publik server ke cache Actions dengan alias rama-vps. Koneksi berikutnya menolak kunci yang berbeda selama cache tersedia. Identitas sambungan pertama, termasuk setelah cache hilang atau kedaluwarsa, belum diverifikasi melalui jalur independen. Pastikan alamat host benar. Jika kunci berubah, konfirmasikan melalui konsol penyedia VPS sebelum menghapus cache rama-vps-host-key-v1.
 
 ## 2. Cek kesiapan VPS
 
-Gunakan akun yang sama dengan VPS_USERNAME. VPS perlu Bash, curl, utilitas Linux standar, dan kubectl atau k3s kubectl dengan kubeconfig yang benar. Workflow memakai konteks aktif pada sesi SSH noninteraktif. Variabel repo opsional VPS_KUBE_CONTEXT dapat mengunci nama konteks. Periksa cluster sebelum push pertama.
+Gunakan akun yang sama dengan VPS_USERNAME. VPS perlu Python 3, Bash, curl, utilitas Linux standar, dan kubectl atau k3s kubectl dengan kubeconfig yang benar. Workflow memakai konteks aktif pada sesi SSH noninteraktif. Variabel repo opsional VPS_KUBE_CONTEXT dapat mengunci nama konteks. Periksa cluster sebelum push pertama.
 
 ~~~bash
 kubectl config current-context
 kubectl get nodes
 kubectl get ingressclass
 kubectl get storageclass
+kubectl auth can-i list nodes
 kubectl auth can-i get namespaces
 kubectl auth can-i patch deployments -n rama-portfolio
 kubectl auth can-i create pods/portforward -n rama-portfolio
@@ -32,33 +53,60 @@ kubectl auth can-i create pods/portforward -n rama-portfolio
 
 Akun perlu membaca namespace, membuatnya bila belum ada, membaca serta menerapkan Deployment, Service, Ingress dan PVC, menunggu rollout, serta memakai port-forward. Bila akses dibatasi, admin cluster dapat membuat namespace terlebih dahulu. Gunakan akun dengan hak secukupnya. Pastikan node tujuan Linux amd64, IngressClass traefik dan StorageClass default yang bisa menyediakan volume ReadWriteOnce 1 GiB. Aplikasi memakai UID/GID 10001 dan SQLite. Satu replika memakai strategi Recreate sehingga pergantian pod dapat menghentikan layanan sebentar. PVC dan pesan tetap dipertahankan.
 
-## 3. Jalankan rilis
+## 3. Pulihkan node sebelum deploy
 
-Push ke main otomatis menjalankan workflow. Setelah mengisi secret atau memperbaiki akses server, buka [Actions](https://github.com/ramaaloysius54-wq/portofolio-/actions), pilih Rama Portfolio CI-CD, lalu Run workflow dari main. Gunakan Re-run failed jobs jika commit terakhir masih sama dan hanya job deploy yang gagal.
-
-Untuk perubahan berikutnya, clone repo dan tinjau file yang akan dikirim. Jangan menyalin file lingkungan, database, atau kunci privat. Repo bersifat publik.
+Jalankan di terminal VPS. Jika file proyek hanya ada di GitHub, gunakan pilihan manual di bagian 4.
 
 ~~~bash
-git clone https://github.com/ramaaloysius54-wq/portofolio-.git Rama-Portfolio
-cd Rama-Portfolio
-git status
+python3 scripts/vps-check.py cek-vps
+kubectl get storageclass local-path
+kubectl -n rama-portfolio describe pvc portfolio-inbox
+kubectl -n rama-portfolio get events --sort-by=.metadata.creationTimestamp | tail -15
+kubectl get pods -A | grep -E 'local-path|traefik|argocd|mysql|rama-portfolio' | grep -vE 'Evicted|Completed' | tail -25
 ~~~
 
-Setelah mengedit kode, pilih perubahan dengan git add, buat commit, lalu jalankan `git push origin main`. PRATINJAU.html adalah lampiran offline di ZIP. Buat ulang dengan scripts/export-preview.mjs bila perlu.
+Pemeriksaan dirancang untuk Kubernetes satu node. Kode keluar 2 berarti rilis diblokir. Kode 1 berarti pemeriksaan tidak selesai. Lihat baris RILIS DITAHAN serta event. Jika diizinkan, pemeriksa membaca statistik dan konfigurasi efektif kubelet. Hanya informasi ambang disk, inode dan masa transisi yang dicetak. Bila akses nodes/proxy tidak tersedia, kondisi dan taint node tetap wajib lolos. Tidak perlu memberi izin tambahan ke API kubelet tersebut hanya untuk menjalankan pemeriksaan.
 
-## 4. Pantau GitHub Actions
+Apabila ruang menipis, perintah berikut membersihkan cache paket APT dan seluruh cache build Docker lokal yang tidak dipakai. Jalankan hanya sebagai root di VPS target dengan hostname yang sesuai. Build berikutnya bisa lebih lama. Mode ini tidak menjalankan image prune, volume prune, penghapusan data, perubahan taint, restart, atau perubahan kebijakan eviction.
 
-Buka [Actions](https://github.com/ramaaloysius54-wq/portofolio-/actions). Workflow bernama **Rama Portfolio CI-CD**.
+~~~bash
+python3 scripts/vps-check.py cache-vps
+~~~
 
-1. Pull request ke main menjalankan tes unit, tes integrasi, tes dokumentasi, pemeriksaan format dan Clippy, validasi UI, skrip dan Kustomize. Paket lengkap juga menyimulasikan proses deploy dengan server lokal. PR tidak mendapat kredensial VPS.
-2. Push atau Run workflow dari main yang lolos pemeriksaan membangun dan menguji container, lalu menerbitkan image `ghcr.io/ramaaloysius54-wq/rama-portfolio` dengan tag commit. Nama image dibuat terpisah dari nama repo yang diakhiri tanda hubung. Workflow memeriksa digest di GHCR dan memakai referensi sha256 pada manifest.
-3. Mode default vps memeriksa apakah SHA masih berada di ujung main, masuk lewat SSH, lalu membuat namespace yang belum ada. Pipeline menjalankan server-side dry-run sebelum apply PVC, Deployment, Service dan Ingress. Konflik kepemilikan tidak dipaksa dan penanda kepemilikan ArgoCD menghentikan mode langsung.
-4. Runner menunggu rollout maksimal 300 detik, memeriksa digest Deployment lalu melakukan port-forward Service ke loopback VPS. Empat pemeriksaan HTTP membaca /healthz, /readyz, /api/telemetry/summary, dan /api/projects/ciomy.
-5. Setelah DNS dan TLS siap, aktifkan variabel repo **CHECK_PUBLIC_HTTPS** bernilai **true** agar pemeriksaan HTTPS publik ikut menjadi syarat sukses. Tanpa opsi ini, kelulusan deploy hanya membuktikan aplikasi menjawab dari cluster.
+Jika kondisi masih True setelah cache dibersihkan, periksa kembali kapasitas aktual. Nilai df yang sudah membaik bisa berbeda dari angka saat kejadian. Masa transisi biasanya lima menit sejak sinyal terakhir reda. Jika pemakaian naik lagi saat image ditarik, menunggu tanpa menambah ruang tidak menyelesaikan masalah.
+
+~~~bash
+df -h / /var/lib/containerd /var/lib/kubelet
+df -i /
+du -sh /root/backup /var/lib/containerd /var/lib/kubelet 2>/dev/null
+du -xhd1 /root 2>/dev/null | sort -hr | head
+lsblk -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+journalctl -u kubelet --since "10 minutes ago" --no-pager | grep -Ei 'reclaim|threshold|disk pressure|garbage collection' | tail -10
+~~~
+
+Jika backup besar, pindahkan arsip lama ke penyimpanan lain yang aman. Verifikasi checksum dan kemampuan pemulihan salinan sebelum membuang satu pun sumber. Memindahkan file ke folder lain pada filesystem yang sama tidak menambah ruang. Alternatifnya, perluas disk dan filesystem melalui penyedia VPS. Sisakan ruang di atas ambang untuk penarikan dan ekstraksi image berikutnya. Jangan memindahkan direktori database yang sedang aktif.
+
+### Jika PVC masih Pending
+
+Untuk StorageClass WaitForFirstConsumer, PVC dapat menunggu pod yang bisa dijadwalkan. Jangan menunggu PVC Bound sebelum membuat pod. Jika node sudah sehat dan PVC tetap Pending, cari FailedScheduling, ProvisioningFailed, ExternalProvisioning, atau kegagalan penarikan image di event. Periksa pod provisioner local-path beserta lognya. Jangan hapus claim, PV atau namespace. Periksa layanan lain yang sebelumnya terhenti sebelum melanjutkan rilis.
+
+## 4. Gunakan GitHub Actions
+
+PR dan push main menjalankan verifikasi Rust, UI, manifest, serta simulasi deployment tanpa SSH, publikasi atau deploy. Buka [Actions](https://github.com/ramaaloysius54-wq/portofolio-/actions/workflows/ci-cd.yaml) → Rama Portfolio CI-CD → Run workflow, pilih main dan salah satu operasi.
+
+| Operasi | Hasil |
+|---|---|
+| cek-vps | Membaca kondisi node, kapasitas, StorageClass, pod, PVC dan event portofolio. Ini pilihan awal. |
+| cache-vps | Membersihkan cache seperti langkah 3, lalu memeriksa ulang. Tidak merilis aplikasi. |
+| deploy | Menguji kode dan memeriksa VPS. Jika keduanya lolos, workflow membangun image, mengetes container, lalu menerbitkan digest ke GHCR. |
+
+Dalam mode vps, kondisi diperiksa lagi sebelum membuat namespace dan setelah server-side dry-run. Rollout, PVC Bound, digest deployment, dan empat endpoint HTTP di dalam cluster harus lolos. Jika rollout atau pemeriksaan PVC gagal, workflow menampilkan kondisi disk, StorageClass dan event portofolio. Tidak ada rollback atau penghapusan data otomatis. Secret TLS dan DNS harus disiapkan terpisah. Untuk menguji HTTPS dari luar, aktifkan CHECK_PUBLIC_HTTPS=true.
+
+Mode gitops hanya mempromosikan manifest setelah tes dan publikasi dalam operasi deploy. Mode ini tidak memakai SSH untuk proses promosi dan tidak menyatakan cluster sudah sehat. Jalankan cek-vps secara terpisah bila diperlukan. Jangan serahkan aplikasi ke Argo CD selama node masih bermasalah.
 
 ### Akses image
 
-Untuk memakai tiga secret saja, pastikan Kubernetes bisa menarik package **rama-portfolio** di GHCR. Jika package pertama masih privat dan pod mengalami ImagePullBackOff, atur visibilitas package menjadi publik hanya bila konten memang boleh dipublikasikan. Alternatif untuk cluster yang sudah mempunyai Secret registry bernama ghcr-pull di namespace tujuan adalah mengaktifkan variabel repo GHCR_PRIVATE=true. Ini menambahkan referensi imagePullSecrets saat render mode vps. Jangan memakai token sementara runner sebagai kredensial pull permanen. Tekan Re-run failed jobs setelah mengoreksi akses.
+Untuk memakai tiga secret saja, pastikan Kubernetes bisa menarik package **rama-portfolio** di GHCR. Jika package pertama masih privat dan pod mengalami ImagePullBackOff, atur visibilitas package menjadi publik hanya bila konten memang boleh dipublikasikan. Alternatif untuk cluster yang sudah mempunyai Secret registry bernama ghcr-pull di namespace tujuan adalah mengaktifkan variabel repo GHCR_PRIVATE=true. Ini menambahkan referensi imagePullSecrets saat render mode vps. Jangan memakai token sementara runner sebagai kredensial pull permanen. Setelah memperbaiki akses, mulai run deploy baru.
 
 ### DNS dan HTTPS
 
@@ -80,8 +128,8 @@ kubectl -n rama-portfolio get events --sort-by=.metadata.creationTimestamp
 bash scripts/health-check.sh https://portofoliorama.my.id
 ~~~
 
-PVC Pending memerlukan pemeriksaan StorageClass dan event claim. ImagePullBackOff memerlukan pemeriksaan akses GHCR, nama image dan arsitektur node. Jika rollout gagal, lihat event sebelum mengubah apa pun. Untuk kembali ke konfigurasi sebelumnya, revert commit yang menyebabkan masalah dan push perbaikannya ke main. Workflow tidak menghapus PVC atau memaksa rollback database. Simpan backup dan periksa kompatibilitas skema antarversi.
+PVC Pending memerlukan pemeriksaan StorageClass dan event claim. ImagePullBackOff memerlukan pemeriksaan akses GHCR, nama image dan arsitektur node. Jika rollout gagal, lihat event sebelum mengubah apa pun. Untuk kembali ke konfigurasi sebelumnya, revert commit yang menyebabkan masalah dan push perbaikannya ke main, lalu pilih deploy secara manual. Workflow tidak menghapus PVC atau memaksa rollback database. Simpan backup dan periksa kompatibilitas skema antarversi.
 
 ## Mode ArgoCD opsional
 
-Jika aplikasi sudah dikelola ArgoCD, set **DEPLOY_MODE=gitops** sebagai variabel repository sebelum push. Job promote memperbarui production/portfolio.yaml pada branch gitops melalui scripts/promote.sh. Aplikasi ArgoCD mengambil branch tersebut dari repo yang sama. Setelah branch tersedia dan CRD ArgoCD terpasang, aktifkan sekali dengan `kubectl apply -f k8s/argocd/application.yaml`. Periksa status Synced dan Healthy di ArgoCD. Mode ini tidak menjalankan SSH. Untuk registry privat, referensikan imagePullSecrets langsung di overlay GitOps. Jangan mengaktifkan dua pengelola untuk objek yang sama.
+Jika aplikasi sudah dikelola ArgoCD, set **DEPLOY_MODE=gitops** sebagai variabel repository sebelum menjalankan deploy manual. Job promote memperbarui production/portfolio.yaml pada branch gitops melalui scripts/promote.sh. Aplikasi ArgoCD mengambil branch tersebut dari repo yang sama. Setelah branch tersedia dan CRD ArgoCD terpasang, aktifkan sekali dengan `kubectl apply -f k8s/argocd/application.yaml`. Periksa status Synced dan Healthy di ArgoCD. Mode ini tidak menjalankan SSH. Untuk registry privat, referensikan imagePullSecrets langsung di overlay GitOps. Jangan mengaktifkan dua pengelola untuk objek yang sama.

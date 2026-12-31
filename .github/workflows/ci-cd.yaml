@@ -6,6 +6,16 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      operation:
+        description: "cek-vps membaca kondisi, cache-vps membersihkan cache APT dan build Docker, deploy merilis aplikasi"
+        required: true
+        type: choice
+        default: cek-vps
+        options:
+          - cek-vps
+          - cache-vps
+          - deploy
 
 permissions:
   contents: read
@@ -16,6 +26,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.event_name != 'workflow_dispatch' || inputs.operation == 'deploy'
     name: Rust tests, UI and Kubernetes
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -49,7 +60,6 @@ jobs:
         run: bash scripts/check.sh --static
 
       - name: Simulate the deployment and failure cases
-        if: hashFiles('tests/deploy.py') != ''
         run: |
           set -euo pipefail
           cargo build --locked
@@ -68,10 +78,72 @@ jobs:
             *) echo "::error::DEPLOY_MODE harus vps atau gitops."; exit 1 ;;
           esac
 
+  vps:
+    name: Pemeriksaan VPS sebelum rilis atau pemulihan manual
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+      && (inputs.operation != 'deploy' || vars.DEPLOY_MODE != 'gitops')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    environment: production
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Refuse superseded commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$latest" == "$GITHUB_SHA" ]] || { echo "::error::main sudah berubah. Jalankan rilis terbaru."; exit 1; }
+
+      - name: Remember the public SSH host key for subsequent deployments
+        uses: actions/cache@cdf6c1fa76f9f475f3d7449005a359c84ca0f306 # v5.0.3
+        with:
+          path: ~/.ssh/rama_portfolio_known_hosts
+          key: rama-vps-host-key-v1
+
+      - name: Install sshpass
+        run: |
+          if ! command -v sshpass >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y sshpass
+          fi
+
+      - name: Cek kapasitas, taint, PVC dan event
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
+          SSHPASS: ${{ secrets.VPS_PASSWORD }}
+          KUBE_CONTEXT: ${{ vars.VPS_KUBE_CONTEXT }}
+          VPS_SSH_FINGERPRINT: ${{ vars.VPS_SSH_FINGERPRINT }}
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          set -euo pipefail
+          case "$OPERATION" in
+            cek-vps|cache-vps) mode="$OPERATION" ;;
+            deploy) mode=guard ;;
+            *) exit 2 ;;
+          esac
+          test -s scripts/vps-check.py
+          {
+            printf 'set -euo pipefail\nexport KUBE_CONTEXT=%q\n' "$KUBE_CONTEXT"
+            printf "python3 - %q <<'VPS_PY'\n" "$mode"
+            cat scripts/vps-check.py
+            printf '\nVPS_PY\n'
+          } > "$RUNNER_TEMP/check-vps.sh"
+          bash -n "$RUNNER_TEMP/check-vps.sh"
+          bash scripts/ssh-vps.sh < "$RUNNER_TEMP/check-vps.sh"
+
   publish:
     name: Test container and publish GHCR image
-    needs: verify
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [verify, vps]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy'
+      && github.ref == 'refs/heads/main' && needs.verify.result == 'success'
+      && (needs.vps.result == 'success' || (vars.DEPLOY_MODE == 'gitops' && needs.vps.result == 'skipped'))
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -119,7 +191,8 @@ jobs:
     name: Apply to Kubernetes on VPS
     needs: publish
     if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      !cancelled() && needs.publish.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy' && github.ref == 'refs/heads/main'
       && (vars.DEPLOY_MODE == '' || vars.DEPLOY_MODE == 'vps')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -175,29 +248,19 @@ jobs:
           VPS_USERNAME: ${{ secrets.VPS_USERNAME }}
           SSHPASS: ${{ secrets.VPS_PASSWORD }}
           KUBE_CONTEXT: ${{ vars.VPS_KUBE_CONTEXT }}
+          VPS_SSH_FINGERPRINT: ${{ vars.VPS_SSH_FINGERPRINT }}
         run: |
           set -euo pipefail
           umask 077
-          : "${VPS_HOST:?VPS_HOST belum diisi}" "${VPS_USERNAME:?VPS_USERNAME belum diisi}"
-          : "${SSHPASS:?VPS_PASSWORD belum diisi}"
-          [[ "$VPS_HOST" =~ ^[a-zA-Z0-9:][a-zA-Z0-9.:-]*$ ]]
-          [[ "$VPS_USERNAME" =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]]
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
-          mkdir -p "$HOME/.ssh"
-          hosts="$HOME/.ssh/rama_portfolio_known_hosts"
-          policy=yes
-          if [[ ! -s "$hosts" ]]; then
-            echo "::warning::Belum ada cache identitas SSH. Kunci pertama diterima otomatis."
-            policy=accept-new
-          else
-            ssh-keygen -F rama-vps -f "$hosts" >/dev/null
-          fi
+          test -s scripts/vps-check.py
           {
             printf 'image=%q\n' "$IMAGE"
             printf 'expected_context=%q\n' "$KUBE_CONTEXT"
             printf 'manifest=%q\n' "$(base64 -w0 "$RUNNER_TEMP/portfolio.yaml")"
             printf 'health=%q\n' "$(base64 -w0 scripts/health-check.sh)"
+            printf 'checker=%q\n' "$(base64 -w0 scripts/vps-check.py)"
             cat <<'VPS_SCRIPT'
           set -euo pipefail
           umask 077
@@ -210,6 +273,8 @@ jobs:
           trap cleanup EXIT
           printf '%s' "$manifest" | base64 -d > "$tmp/portfolio.yaml"
           printf '%s' "$health" | base64 -d > "$tmp/health-check.sh"
+          printf '%s' "$checker" | base64 -d > "$tmp/vps-check.py"
+          unset checker
           unset manifest health
           grep -Fq "image: $image" "$tmp/portfolio.yaml"
           if command -v kubectl >/dev/null; then k=(kubectl)
@@ -223,6 +288,8 @@ jobs:
             exit 1
           fi
           k+=(--context "$ctx")
+          export KUBE_CONTEXT="$ctx"
+          python3 "$tmp/vps-check.py" guard
           namespace=$("${k[@]}" get namespace "$ns" --ignore-not-found -o name)
           if [[ -z "$namespace" ]]; then "${k[@]}" create namespace "$ns"; fi
           k+=(-n "$ns")
@@ -237,10 +304,15 @@ jobs:
           fi
           apply=(apply --server-side --field-manager=rama-portfolio-ci -f "$tmp/portfolio.yaml")
           "${k[@]}" "${apply[@]}" --dry-run=server
+          python3 "$tmp/vps-check.py" guard
           "${k[@]}" "${apply[@]}"
           if ! "${k[@]}" rollout status "$app" --timeout=300s; then
-            "${k[@]}" get pods -l app.kubernetes.io/name=rama-portfolio -o wide || true
-            "${k[@]}" get pvc portfolio-inbox || true
+            python3 "$tmp/vps-check.py" cek-vps || true
+            exit 1
+          fi
+          if [[ $("${k[@]}" get pvc portfolio-inbox -o jsonpath='{.status.phase}') != Bound ]]; then
+            echo 'PVC portfolio-inbox belum Bound.' >&2
+            python3 "$tmp/vps-check.py" cek-vps || true
             exit 1
           fi
           actual=$("${k[@]}" get "$app" -o jsonpath='{.spec.template.spec.containers[?(@.name=="portfolio")].image}')
@@ -259,13 +331,7 @@ jobs:
           VPS_SCRIPT
           } > "$work/release.sh"
           bash -n "$work/release.sh"
-          sshpass -e ssh -T -p 22 -l "$VPS_USERNAME" \
-            -o HostKeyAlias=rama-vps -o "StrictHostKeyChecking=$policy" -o CheckHostIP=no \
-            -o "UserKnownHostsFile=$hosts" -o GlobalKnownHostsFile=/dev/null \
-            -o UpdateHostKeys=no -o PreferredAuthentications=password \
-            -o PubkeyAuthentication=no -o NumberOfPasswordPrompts=1 \
-            -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=4 \
-            "$VPS_HOST" 'bash -se' < "$work/release.sh"
+          bash scripts/ssh-vps.sh < "$work/release.sh"
 
       - name: Verify public TLS and domain
         if: vars.CHECK_PUBLIC_HTTPS == 'true'
@@ -275,7 +341,8 @@ jobs:
     name: Update ArgoCD source
     needs: publish
     if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      !cancelled() && needs.publish.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && inputs.operation == 'deploy' && github.ref == 'refs/heads/main'
       && vars.DEPLOY_MODE == 'gitops'
     runs-on: ubuntu-24.04
     environment: production
